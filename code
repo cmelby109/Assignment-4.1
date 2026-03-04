@@ -1,0 +1,173 @@
+using StudyBuddy.Core;
+using System;
+using System.Formats.Asn1;
+using System.Windows.Forms;
+
+namespace StudyBuddy.App
+{
+    public partial class MainForm : Form
+    {
+        
+        private PlannerService _planner = new PlannerService();
+
+        public MainForm()
+        {
+            InitializeComponent();
+        }
+
+        // runs form first loads
+       
+        private void MainForm_Load(object sender, EventArgs e)
+        {
+            dtpDueDate.Value = DateTime.Today;
+            numMinutes.Value = 30;
+
+            RefreshList();
+            UpdateRightSideStuff();
+        }
+
+        //Add button
+       
+        private void btnAdd_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                var item = new AssignmentItem
+                {
+                    Title = txtTitle.Text,
+                    ClassName = txtClass.Text,
+                    DueDate = dtpDueDate.Value.Date,
+                    Minutes = (int)numMinutes.Value,
+                    IsCompleted = false
+                };
+
+                _planner.Add(item);
+
+                ClearInputs();
+                RefreshList();
+                UpdateRightSideStuff();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Oops", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        //click Mark Done
+       
+        private void btnMarkDone_Click(object sender, EventArgs e)
+        {
+            int index = lstAssignments.SelectedIndex;
+            if (index < 0)
+            {
+                MessageBox.Show("Click an assignment first.", "Heads up");
+                return;
+            }
+
+            _planner.ToggleCompleted(index);
+            _planner.SortByDueDate();
+
+            RefreshList();
+            UpdateRightSideStuff();
+        }
+
+        //click Delete
+        
+        private void btnDelete_Click(object sender, EventArgs e)
+        {
+            int index = lstAssignments.SelectedIndex;
+            if (index < 0)
+            {
+                MessageBox.Show("Click an assignment first.", "Heads up");
+                return;
+            }
+
+            _planner.RemoveAt(index);
+
+            RefreshList();
+            UpdateRightSideStuff();
+        }
+
+        //click Save
+        
+        private void btnSave_Click(object sender, EventArgs e)
+        {
+            using SaveFileDialog sfd = new SaveFileDialog();
+            sfd.Filter = "StudyBuddy Files (*.json)|*.json";
+            sfd.Title = "Save your assignments";
+            sfd.FileName = "studybuddy.json";
+
+            if (sfd.ShowDialog() == DialogResult.OK)
+            {
+                try
+                {
+                    StorageService.SaveToFile(sfd.FileName, _planner.Items);
+                    lblStatus.Text = "Status: Saved!";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Save failed");
+                }
+            }
+        }
+
+        //click Load
+       
+        private void btnLoad_Click(object sender, EventArgs e)
+        {
+            using OpenFileDialog ofd = new OpenFileDialog();
+            ofd.Filter = "StudyBuddy Files (*.json)|*.json";
+            ofd.Title = "Load your assignments";
+
+            if (ofd.ShowDialog() == DialogResult.OK)
+            {
+                try
+                {
+                    var loaded = StorageService.LoadFromFile(ofd.FileName);
+                    _planner.SetItems(loaded);
+
+                    RefreshList();
+                    UpdateRightSideStuff();
+                    lblStatus.Text = "Status: Loaded!";
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(ex.Message, "Load failed");
+                }
+            }
+        }
+
+        //refreshes the ListBox 
+        private void RefreshList()
+        {
+            lstAssignments.BeginUpdate();
+            lstAssignments.Items.Clear();
+
+            foreach (var item in _planner.Items)
+            {
+                lstAssignments.Items.Add(item); 
+            }
+
+            lstAssignments.EndUpdate();
+        }
+
+        //updates the recommendation
+        private void UpdateRightSideStuff()
+        {
+            lblRecommendation.Text = _planner.GetRecommendation();
+
+            int dueCount = _planner.GetDueThisWeekCount(DateTime.Today);
+            lblStatus.Text = $"Status: {dueCount} assignments due this week";
+        }
+
+        //clears the input boxes 
+        private void ClearInputs()
+        {
+            txtTitle.Text = "";
+            txtClass.Text = "";
+            dtpDueDate.Value = DateTime.Today;
+            numMinutes.Value = 30;
+            txtTitle.Focus();
+        }
+    }
+}
